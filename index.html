@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Craden Shop</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#e91e63">
+<style>
+body{
+  font-family:"Segoe UI",sans-serif;
+  background:#eaf1e4;
+  padding:15px;
+}
+.container{
+  max-width:460px;
+  margin:auto;
+  background:#fff;
+  padding:18px;
+  border-radius:22px;
+}
+h1,h2,h3{text-align:center;color:#6b8e23;}
+label{font-weight:600;margin-top:12px;display:block;}
+input,select{
+  width:100%;
+  padding:10px;
+  border-radius:14px;
+  border:1px solid #ccc;
+}
+button{
+  width:100%;
+  padding:12px;
+  border:none;
+  border-radius:18px;
+  background:#6b8e23;
+  color:white;
+  font-weight:600;
+  margin-top:8px;
+}
+.material-row{
+  display:flex;
+  gap:6px;
+  margin-top:6px;
+}
+.material-row input{flex:1;}
+.resultado{
+  background:#f7d9e3;
+  padding:12px;
+  border-radius:15px;
+  margin-top:15px;
+  text-align:center;
+}
+.precio-final{
+  font-size:22px;
+  color:#b0486f;
+  font-weight:700;
+}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+}
+.card{
+  background:#fff;
+  border-radius:16px;
+  overflow:hidden;
+  box-shadow:0 6px 15px rgba(0,0,0,.1);
+}
+.card img{
+  width:100%;
+  height:120px;
+  object-fit:cover;
+}
+.card-info{
+  padding:8px;
+  text-align:center;
+}
+.card-info span{
+  color:#b0486f;
+  font-weight:600;
+}
+.card-actions{
+  display:flex;
+  flex-wrap:wrap;
+}
+.card-actions button{
+  flex:1;
+  border-radius:0;
+  font-size:11px;
+}
+.wp{background:#25D366;}
+.edit{background:#8aa84f;}
+.delete{background:#c94b4b;}
+.preview img{
+  width:70px;
+  border-radius:12px;
+  margin:4px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h1>🧶 Craden Shop</h1>
+
+<input type="hidden" id="editIndex">
+
+<label>Nombre del amigurumi</label>
+<input id="nombre">
+
+<label>Tamaño</label>
+<select id="tamano">
+  <option value="5">5 cm</option>
+  <option value="10">10 cm</option>
+  <option value="15">15 cm</option>
+  <option value="20">20 cm</option>
+  <option value="25">25 cm</option>
+  <option value="30">30 cm</option>
+  <option value="custom">Personalizado</option>
+</select>
+
+<input id="tamCustom" placeholder="Tamaño personalizado (cm)" style="display:none;">
+
+<label>Horas de trabajo</label>
+<input id="horas" type="number">
+
+<label>Precio por hora</label>
+<input id="precioHora" type="number">
+
+<label>Ganancia %</label>
+<input id="ganancia" type="number">
+
+<h3>🧵 Materiales</h3>
+<div class="material-row">
+  <input id="matNombre" placeholder="Material">
+  <input id="matPrecio" type="number" placeholder="$ total">
+  <input id="matUso" type="number" placeholder="% uso">
+</div>
+<button onclick="agregarMaterial()">Agregar material</button>
+<p><b>Total materiales:</b> $<span id="totalMateriales">0</span></p>
+
+<label>Fotos</label>
+<input type="file" id="fotos" multiple accept="image/*">
+<div class="preview" id="preview"></div>
+
+<div class="resultado">
+Precio final
+<div class="precio-final">$<span id="precioFinal">0</span></div>
+</div>
+
+<button onclick="guardarProducto()">Guardar producto</button>
+
+<h2>📸 Mis amigurumis</h2>
+
+<select id="ordenar" onchange="cargarGaleria()">
+  <option value="">Ordenar por…</option>
+  <option value="precioAsc">Precio ↑</option>
+  <option value="precioDesc">Precio ↓</option>
+  <option value="tamAsc">Tamaño ↑</option>
+  <option value="tamDesc">Tamaño ↓</option>
+</select>
+
+<div class="grid" id="galeria"></div>
+</div>
+
+<script>
+// Cargar valores guardados
+precioHora.value = localStorage.getItem("precioHora") || "";
+ganancia.value   = localStorage.getItem("ganancia") || "";
+
+// Guardado permanente
+precioHora.addEventListener("input", () => {
+  localStorage.setItem("precioHora", precioHora.value);
+});
+
+ganancia.addEventListener("input", () => {
+  localStorage.setItem("ganancia", ganancia.value);
+});
+/* HORAS AUTOMATICAS */
+const horasPorTam = {
+  5: 2,
+  10: 4,
+  15: 6,
+  20: 8,
+  25: 10,
+  30: 12
+};
+
+let materiales=[];
+let fotosBase64=[];
+
+tamano.onchange=()=>{
+  if(tamano.value==="custom"){
+    tamCustom.style.display="block";
+  }else{
+    tamCustom.style.display="none";
+    horas.value=horasPorTam[tamano.value]||"";
+  }
+  calcular();
+};
+
+function agregarMaterial(){
+  const nombre=matNombre.value;
+  const precio=+matPrecio.value;
+  const uso=+matUso.value;
+  if(!nombre||!precio||!uso) return;
+  materiales.push({nombre,precio,uso,costo:precio*(uso/100)});
+  actualizarMateriales();
+  matNombre.value=matPrecio.value=matUso.value="";
+}
+
+function actualizarMateriales(){
+  totalMateriales.innerText=materiales.reduce((s,m)=>s+m.costo,0).toFixed(0);
+  calcular();
+}
+
+fotos.addEventListener("change",e=>{
+  fotosBase64=[];
+  preview.innerHTML="";
+  [...e.target.files].forEach(f=>{
+    const r=new FileReader();
+    r.onload=()=>{
+      fotosBase64.push(r.result);
+      preview.innerHTML+=`<img src="${r.result}">`;
+    };
+    r.readAsDataURL(f);
+  });
+});
+
+function calcular(){
+  const mano=(+horas.value||0)*(+precioHora.value||0);
+  const base=mano+(+totalMateriales.innerText||0);
+  const total=base+(base*(+ganancia.value||0)/100);
+  precioFinal.innerText=total.toFixed(0);
+}
+
+[horas,precioHora,ganancia].forEach(i=>i.oninput=calcular);
+
+function guardarProducto(){
+  const lista=JSON.parse(localStorage.getItem("productos")||"[]");
+  const producto={
+    nombre:nombre.value,
+    tamano: tamano.value==="custom" ? +tamCustom.value : +tamano.value,
+    horas:+horas.value,
+    precioHora:+precioHora.value,
+    ganancia:+ganancia.value,
+    materiales,
+    precio:+precioFinal.innerText,
+    fotos:fotosBase64
+  };
+  if(editIndex.value==="") lista.push(producto);
+  else lista[editIndex.value]=producto;
+  localStorage.setItem("productos",JSON.stringify(lista));
+  limpiar();
+  cargarGaleria();
+}
+
+function cargarGaleria(){
+  let lista=JSON.parse(localStorage.getItem("productos")||"[]");
+  const o=ordenar.value;
+  if(o==="precioAsc") lista.sort((a,b)=>a.precio-b.precio);
+  if(o==="precioDesc") lista.sort((a,b)=>b.precio-a.precio);
+  if(o==="tamAsc") lista.sort((a,b)=>a.tamano-b.tamano);
+  if(o==="tamDesc") lista.sort((a,b)=>b.tamano-a.tamano);
+
+  galeria.innerHTML="";
+  lista.forEach((p,i)=>{
+    galeria.innerHTML+=`
+    <div class="card">
+      <img src="${p.fotos[0]||''}">
+      <div class="card-info">
+        <b>${p.nombre}</b><br>
+        <span>$${p.precio}</span><br>
+        <small>${p.tamano} cm</small>
+      </div>
+      <div class="card-actions">
+        <button class="wp" onclick="enviarWP(${i})">WhatsApp</button>
+        <button class="edit" onclick="editar(${i})">Editar</button>
+        <button class="delete" onclick="borrar(${i})">Borrar</button>
+      </div>
+    </div>`;
+  });
+}
+
+function editar(i){
+  const p=JSON.parse(localStorage.getItem("productos"))[i];
+  nombre.value=p.nombre;
+  if(horasPorTam[p.tamano]){
+    tamano.value=p.tamano;
+    tamCustom.style.display="none";
+  }else{
+    tamano.value="custom";
+    tamCustom.style.display="block";
+    tamCustom.value=p.tamano;
+  }
+  horas.value=p.horas;
+  precioHora.value=p.precioHora;
+  ganancia.value=p.ganancia;
+  materiales=p.materiales||[];
+  totalMateriales.innerText=materiales.reduce((s,m)=>s+m.costo,0).toFixed(0);
+  fotosBase64=p.fotos;
+  preview.innerHTML=p.fotos.map(f=>`<img src="${f}">`).join("");
+  precioFinal.innerText=p.precio;
+  editIndex.value=i;
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function borrar(i){
+  if(!confirm("¿Borrar este amigurumi?")) return;
+  const lista=JSON.parse(localStorage.getItem("productos"));
+  lista.splice(i,1);
+  localStorage.setItem("productos",JSON.stringify(lista));
+  cargarGaleria();
+}
+
+function enviarWP(i){
+  const p=JSON.parse(localStorage.getItem("productos"))[i];
+  const msg=`Hola 💕🧶
+Amigurumi: ${p.nombre}
+Tamaño: ${p.tamano} cm
+Precio: $${p.precio}
+
+Te muestro el modelo en la foto 👇`;
+  window.open("https://wa.me/?text="+encodeURIComponent(msg));
+}
+
+function limpiar(){
+  nombre.value=horas.value=precioHora.value=ganancia.value="";
+  materiales=[];
+  totalMateriales.innerText=0;
+  fotosBase64=[];
+  preview.innerHTML="";
+  editIndex.value="";
+}
+
+cargarGaleria();
+</script>
+
+</body>
+</html>
